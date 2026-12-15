@@ -40,6 +40,7 @@ Escribe **`/pingac`** para abrir la ventana de configuración, o ve a **Opciones
 
 - **Modificador:** Alt, Ctrl, Mayús, Ctrl + Alt, Alt + Mayús, Ctrl + Mayús o ninguno. Tiene que coincidir exactamente: con Alt elegido, Ctrl + Alt + clic queda libre para Clique u otros addons. "Ninguno" solo está disponible con el botón central y los botones 4 y 5.
 - **Botón del ratón:** clic izquierdo, clic derecho, botón central, botón 4 o botón 5.
+- **Ping en las barras de acción** (activado por defecto): desactívalo para que los botones de acción reciban el clic normal, por ejemplo Alt + clic para lanzarte un hechizo a ti mismo. Los pings en el mundo, en los marcos de unidad y la rueda no cambian.
 
 El ping funciona igual dentro y fuera de combate.
 
@@ -94,6 +95,7 @@ Type **`/pingac`** to open the settings window, or go to **Options → AddOns �
 
 - **Modifier:** Alt, Ctrl, Shift, Ctrl + Alt, Alt + Shift, Ctrl + Shift or none. It must match exactly: with Alt selected, Ctrl + Alt + click stays free for Clique or other addons. "None" is only available with the middle button and buttons 4 and 5.
 - **Mouse button:** left click, right click, middle button, button 4 or button 5.
+- **Ping on action bars** (enabled by default): disable it to let action buttons receive the normal click, e.g. Alt + Click self-cast. World pings, unit frame pings and the wheel are not affected.
 
 Pinging works the same in and out of combat.
 

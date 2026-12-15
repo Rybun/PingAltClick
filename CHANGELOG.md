@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7
+- **New option: Ping on action bars** (Options → AddOns → PingAltClick and the `/pingac` window, enabled by default). Disable it to let action buttons receive modifier + click normally, e.g. Alt + Click self-cast. World pings, unit frame pings and the radial wheel are not affected. Suggested by a CurseForge user.
+- **Fixed:** Lua error `calling 'IsObjectType' on bad self (Attempt to access forbidden object)` when scanning frames. Some Blizzard frames (aura buttons, nameplates) are off-limits to addons even though they don't report it; they are now skipped safely.
+
 ## 2.6
 - **Fixed:** with Left Click selected, holding the modifier no longer blocks the other mouse buttons on unit frames (e.g. Alt + Right Click bindings from Clique now work out of combat). Only the ping button passes through to the world.
 - **More mouse buttons:** middle button and mouse buttons 4 and 5, with or without a modifier (no modifier is only allowed for buttons 3-5). E.g. `/pingac none 5` pings with just Mouse Button 5.

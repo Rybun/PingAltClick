@@ -35,6 +35,7 @@ local MACRO_UNIT = PING_CMD
 local DEFAULTS = {
     modifier = "ALT",
     button = "LeftButton",
+    actionBars = true,
 }
 
 -- Orden canónico de los modificadores en las asignaciones de WoW: ALT-CTRL-SHIFT.
@@ -61,6 +62,8 @@ local L = {
     CONFLICT = "|cffff8040%s|r was bound to \"%s\". PingAltClick takes priority over it.",
     RESET = "Reset",
     APPLY_AFTER_COMBAT = "The change will be applied when combat ends.",
+    ACTION_BARS = "Ping on action bars",
+    ACTION_BARS_TOOLTIP = "Modifier + click on an action button pings that spell (ready / cooldown).\n\nDisable it to keep the normal click on action buttons, e.g. Alt + click self-cast. World pings, unit frame pings and the radial wheel are not affected.",
     USAGE = "Usage: /pingac (window), /pingac <alt|ctrl|shift|ctrl+alt...|none> <left|right|middle|4|5>, /pingac reset",
 }
 if GetLocale() == "esES" or GetLocale() == "esMX" then
@@ -80,6 +83,8 @@ if GetLocale() == "esES" or GetLocale() == "esMX" then
     L.CONFLICT = "|cffff8040%s|r estaba asignado a \"%s\". PingAltClick tiene prioridad."
     L.RESET = "Restablecer"
     L.APPLY_AFTER_COMBAT = "El cambio se aplicará al salir de combate."
+    L.ACTION_BARS = "Ping en las barras de acción"
+    L.ACTION_BARS_TOOLTIP = "Modificador + clic en un botón de acción hace ping de ese hechizo (listo / reutilización).\n\nDesactívalo para que los botones de acción reciban el clic normal, p. ej. Alt + clic para lanzarte un hechizo a ti mismo. Los pings en el mundo, en los marcos de unidad y la rueda radial no cambian."
     L.USAGE = "Uso: /pingac (ventana), /pingac <alt|ctrl|shift|ctrl+alt...|ninguno> <izq|der|central|4|5>, /pingac reset"
 end
 
@@ -180,8 +185,10 @@ local clickDisabled = {}
 -- La combinación se lee de atributos del propio botón (los pone setFrameConfig).
 -- Las pulsaciones de atajos (p. ej. Alt+1 en una barra paginada) también llegan
 -- como LeftButton: solo es ping si el cursor está realmente sobre el botón.
+-- "pingalt-enabled" permite apagar los botones de acción sin quitar el envoltorio.
 local PRE_CLICK = [[
-    if button == self:GetAttribute("pingalt-button")
+    if self:GetAttribute("pingalt-enabled")
+        and button == self:GetAttribute("pingalt-button")
         and (not IsAltKeyDown()) == (not self:GetAttribute("pingalt-alt"))
         and (not IsControlKeyDown()) == (not self:GetAttribute("pingalt-ctrl"))
         and (not IsShiftKeyDown()) == (not self:GetAttribute("pingalt-shift"))
@@ -191,6 +198,8 @@ local PRE_CLICK = [[
 ]]
 
 local function setFrameConfig(frame)
+    -- Los marcos de unidad siempre hacen ping; los botones de acción, según la opción
+    frame:SetAttribute("pingalt-enabled", (unitFrames[frame] or cfg().actionBars) and true or nil)
     frame:SetAttribute("pingalt-button", cfg().button)
     frame:SetAttribute("pingalt-alt", hasMod("ALT") or nil)
     frame:SetAttribute("pingalt-ctrl", hasMod("CTRL") or nil)
@@ -234,9 +243,17 @@ end
 
 local secureUnits = {}
 
+local function usable(frame)
+    return not frame:IsForbidden() and frame:IsProtected()
+end
+
 local function hookUnit(frame)
     if not frame then return end
+    -- Placas de nombre y otros marcos prohibidos: ni tocarlos
+    local ok, yes = pcall(usable, frame)
+    if not (ok and yes) then return end
     unitFrames[frame] = true
+    if wrapped[frame] and not InCombatLockdown() then setFrameConfig(frame) end
     hook(frame, MACRO_UNIT)
     if not secureUnits[frame] and wrapped[frame] and not InCombatLockdown() then
         local n = header:GetAttribute("nunits") + 1
@@ -279,6 +296,12 @@ local function isUnitButton(frame)
         or (frame:GetAttribute("unit") ~= nil and frame:IsMouseEnabled())
 end
 
+local function classifyFrame(frame)
+    if frame:IsForbidden() or not frame:IsObjectType("Button") or not frame:IsProtected() then return end
+    if isActionButton(frame) then return "action" end
+    if isUnitButton(frame) then return "unit" end
+end
+
 local lastScan = 0
 
 local function scanFrames()
@@ -286,10 +309,13 @@ local function scanFrames()
     lastScan = GetTime()
     local frame = EnumerateFrames()
     while frame do
-        if not frame:IsForbidden() and not wrapped[frame] and frame:IsObjectType("Button") and frame:IsProtected() then
-            if isActionButton(frame) then
+        if not wrapped[frame] then
+            -- Algunos marcos de Blizzard (p. ej. los de auras) son prohibidos para
+            -- los addons aunque IsForbidden() diga que no: cualquier llamada falla.
+            local ok, kind = pcall(classifyFrame, frame)
+            if ok and kind == "action" then
                 hook(frame, MACRO_ACTION)
-            elseif isUnitButton(frame) then
+            elseif ok and kind == "unit" then
                 hookUnit(frame)
             end
         end
@@ -399,7 +425,7 @@ mod:SetScript("OnEvent", function(_, event)
     end
 end)
 
--- Aplica modificador, botón y opción de combate (fuera de combate)
+-- Aplica modificador, botón y botones de acción (fuera de combate)
 local function applyConfig()
     if InCombatLockdown() then
         f:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -512,6 +538,14 @@ local function setupOptions()
     dropdown("PingAltClick_Modifier", "modifier", MODIFIERS, L.MODIFIER, L.MODIFIER_TOOLTIP, modifierText)
     dropdown("PingAltClick_Button", "button", BUTTONS, L.BUTTON, L.BUTTON_TOOLTIP, function(v) return L[v] end)
 
+    local CreateCheckbox = Settings.CreateCheckbox or Settings.CreateCheckBox
+    if CreateCheckbox then
+        local setting = Settings.RegisterAddOnSetting(category, "PingAltClick_ActionBars", "actionBars", db,
+            VarType.Boolean or "boolean", L.ACTION_BARS, DEFAULTS.actionBars)
+        CreateCheckbox(category, setting, L.ACTION_BARS_TOOLTIP)
+        watch(setting, "PingAltClick_ActionBars", "actionBars")
+        settings.actionBars = setting
+    end
 
     Settings.RegisterAddOnCategory(category)
 end
@@ -562,7 +596,7 @@ local function createWindow()
         local close = CreateFrame("Button", nil, w, "UIPanelCloseButton")
         close:SetPoint("TOPRIGHT", -4, -4)
     end
-    w:SetSize(380, 210)
+    w:SetSize(380, 240)
     w:SetPoint("CENTER")
     w:SetFrameStrata("DIALOG")
     w:SetClampedToScreen(true)
@@ -590,6 +624,29 @@ local function createWindow()
     w.modifier = row(L.MODIFIER, "PingAltClickModifierDropdown", MODIFIERS, modifierText, "modifier")
     w.button = row(L.BUTTON, "PingAltClickButtonDropdown", BUTTONS, function(v) return L[v] end, "button")
 
+    local check = CreateFrame("CheckButton", "PingAltClickActionBarsCheck", w, "UICheckButtonTemplate")
+    check:SetSize(26, 26)
+    check:SetPoint("TOPLEFT", 14, y + 2)
+    local checkText = check.Text or check.text or _G["PingAltClickActionBarsCheckText"]
+    if not checkText then
+        checkText = check:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        checkText:SetPoint("LEFT", check, "RIGHT", 2, 0)
+    end
+    checkText:SetFontObject("GameFontHighlight")
+    checkText:SetText(L.ACTION_BARS)
+    check:SetScript("OnClick", function(btn)
+        setOption("actionBars", btn:GetChecked() and true or false)
+    end)
+    check:SetScript("OnEnter", function(btn)
+        GameTooltip:SetOwner(btn, "ANCHOR_RIGHT")
+        GameTooltip:SetText(L.ACTION_BARS, 1, 1, 1)
+        GameTooltip:AddLine(L.ACTION_BARS_TOOLTIP, nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    check:SetScript("OnLeave", GameTooltip_Hide)
+    w.actionBars = check
+    y = y - 34
+
 
     local current = w:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     current:SetPoint("TOPLEFT", 20, y)
@@ -614,6 +671,7 @@ local function createWindow()
     function w:Refresh()
         self.modifier.Refresh()
         self.button.Refresh()
+        self.actionBars:SetChecked(cfg().actionBars)
         self.current:SetText(L.CURRENT:format(comboText()))
         self.warning:SetText(bindingConflict() or "")
     end
@@ -720,6 +778,7 @@ f:SetScript("OnEvent", function(self, event)
         end
         if not isValid(MODIFIERS, db.modifier) then db.modifier = DEFAULTS.modifier end
         if not isValid(BUTTONS, db.button) then db.button = DEFAULTS.button end
+        if type(db.actionBars) ~= "boolean" then db.actionBars = DEFAULTS.actionBars end
         -- opciones retiradas en 2.6
         db.combatWheel = nil
         db.markOnAttack = nil
